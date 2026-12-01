@@ -24,6 +24,7 @@ async function call(path, method, body) {
 function Account({ a, brand, onChange, onRemove }) {
   const [nick, setNick] = useState(a.nickname || "");
   const [busy, setBusy] = useState(false);
+  const [noPic, setNoPic] = useState(!a.picture);   // fotos do Instagram/TikTok vencem: mostra a inicial
   async function save(patch) {
     setBusy(true);
     try { onChange((await call(`/api/hub/accounts/${a.id}`, "PATCH", patch)).account, patch.is_default); } catch (e) { alert(e.message); }
@@ -31,7 +32,7 @@ function Account({ a, brand, onChange, onRemove }) {
   }
   return (
     <div className="acc-row" style={{ "--acc": a.color || brand }}>
-      {a.picture ? <img src={a.picture} alt="" /> : <span className="acc-avatar">{(a.label || "?").replace("@", "")[0]}</span>}
+      {!noPic ? <img src={a.picture} alt="" onError={() => setNoPic(true)} /> : <span className="acc-avatar">{(a.nickname || a.label || "?").replace("@", "")[0]}</span>}
       <div className="acc-info">
         <strong>{a.label}</strong>
         <input className="text slim" placeholder="Apelido (ex.: Flux Deck)" value={nick} maxLength={40} disabled={busy}
