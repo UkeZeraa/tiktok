@@ -34,13 +34,17 @@ export async function GET(request) {
   const preferred = process.env.INSTAGRAM_USERNAME;
   const ig = list.find((a) => preferred && a.username === preferred) || list[0];
 
-  const saved = await saveAccountIfAdmin("instagram", {
-    label: `@${ig.username}`,
-    picture: ig.profile_picture_url || "",
-    token: tok.access_token,
-    ig_id: ig.id,
-    username: ig.username,
-  });
+  // Salva TODAS as contas liberadas no login (o Hub aceita várias contas do Instagram).
+  let saved = false;
+  for (const a of list) {
+    saved = (await saveAccountIfAdmin("instagram", {
+      label: `@${a.username}`,
+      picture: a.profile_picture_url || "",
+      token: tok.access_token,
+      ig_id: a.id,
+      username: a.username,
+    })) || saved;
+  }
 
   const out = NextResponse.redirect(saved ? `${site}/conexoes` : `${site}/instagram`);
   out.cookies.delete("ig_state");

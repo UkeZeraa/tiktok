@@ -7,6 +7,18 @@ const PLAT = {
   youtube: { name: "YouTube", color: "#ff3b30" },
   instagram_story: { name: "Story IG", color: "#f9a03f" },
 };
+// Contas do Hub (carregadas uma vez): mostram qual conta recebe cada post.
+let HUB = [];
+function target(key) {
+  const [kind, id] = String(key).split(":");
+  const base = PLAT[kind] || { name: kind, color: "#888" };
+  const plat = kind === "instagram_story" ? "instagram" : kind;
+  const a = id ? HUB.find((x) => x.id === id) : HUB.find((x) => x.platform === plat && x.is_default);
+  const many = HUB.filter((x) => x.platform === plat).length > 1;
+  return { name: a && many ? `${base.name} · ${a.nickname || a.label}` : base.name, color: (many && a?.color) || base.color };
+}
+const kindOf = (post) => post.media?.length > 1 ? `Carrossel · ${post.media.length} itens` : post.media?.length ? (post.media[0].kind === "video" ? "Vídeo" : "Imagem") : "Vídeo";
+
 const STATUS = {
   scheduled: { label: "Agendado", cls: "s-scheduled" },
   running: { label: "Publicando", cls: "s-running" },
@@ -43,7 +55,7 @@ function Pill({ post, onOpen, onDragStart }) {
     >
       <span className="pill-top">
         <span className="pill-time">{hhmm(d)}</span>
-        <span className="pill-dots">{Object.keys(post.platforms || {}).map((p) => <i key={p} style={{ background: PLAT[p]?.color }} />)}</span>
+        <span className="pill-dots">{Object.keys(post.platforms || {}).map((p) => <i key={p} style={{ background: target(p).color }} />)}</span>
       </span>
       <span className="pill-title">{post.title || post.description || "Sem título"}</span>
     </button>
@@ -106,9 +118,14 @@ function Detail({ post, onClose, onChanged }) {
       </div>
 
       <div className="detail-media">
-        {post.status !== "done" ? (
+        {post.status === "done" && !post.keep_files ? (
+          post.cover_url ? <img src={post.cover_url} alt="" /> : <div className="gone">Arquivos apagados depois da publicação</div>
+        ) : post.video_url ? (
           <video src={post.video_url} controls playsInline poster={post.cover_url || undefined} />
-        ) : post.cover_url ? <img src={post.cover_url} alt="" /> : <div className="gone">Arquivos apagados depois da publicação</div>}
+        ) : (
+          <div className="media-strip">{(post.media || []).map((m, i) => m.kind === "video"
+            ? <video key={i} src={m.url} muted playsInline /> : <img key={i} src={m.url} alt={`Item ${i + 1}`} />)}</div>
+        )}
       </div>
 
       <label className="field small">Data e hora</label>
@@ -126,14 +143,15 @@ function Detail({ post, onClose, onChanged }) {
       <label className="field small">Comentário do canal (para fixar)</label>
       <textarea className="short" value={comment} disabled={!editable || !!busy} onChange={(e) => setComment(e.target.value)} placeholder="Opcional" />
 
-      <label className="field small">Redes</label>
+      <label className="field small">Onde sai <span className="hint">{kindOf(post)}{post.source === "claude" ? " · criado pelo Claude" : ""}</span></label>
       <div className="results">
         {Object.keys(post.platforms || {}).map((p) => {
           const r = post.results?.[p];
+          const t = target(p);
           return (
-            <div key={p} className={`result ${r?.state || "pending"}`} style={{ "--brand": PLAT[p]?.color }}>
+            <div key={p} className={`result ${r?.state || "pending"}`} style={{ "--brand": t.color }}>
               <span className="dot" />
-              <strong>{PLAT[p]?.name}</strong>
+              <strong>{t.name}</strong>
               <span className="result-msg">{r ? r.msg : "Aguardando o horário"}</span>
               {r?.link && <a href={r.link} target="_blank" rel="noreferrer">Abrir</a>}
             </div>
@@ -183,6 +201,10 @@ export default function Agenda() {
     }
   }, [grid]);
 
+  const [, setHubReady] = useState(0);
+  useEffect(() => {
+    fetch("/api/hub/accounts").then((r) => r.json()).then((d) => { HUB = d.accounts || []; setHubReady((n) => n + 1); }).catch(() => {});
+  }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
 
@@ -292,7 +314,7 @@ export default function Agenda() {
                   <span className="up-date"><strong>{pad(d.getDate())}</strong>{MONTHS[d.getMonth()].slice(0, 3)}</span>
                   <span className="up-body">
                     <span className="up-title">{p.title || p.description || "Sem título"}</span>
-                    <span className="up-meta">{hhmm(d)} · {Object.keys(p.platforms).map((x) => PLAT[x]?.name).join(", ")}</span>
+                    <span className="up-meta">{hhmm(d)} · {Object.keys(p.platforms).map((x) => target(x).name).join(", ")}</span>
                   </span>
                 </button>
               );

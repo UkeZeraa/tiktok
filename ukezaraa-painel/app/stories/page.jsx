@@ -211,11 +211,17 @@ export default function Stories() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState(null);
   const [acc, setAcc] = useState(undefined);
+  const [igs, setIgs] = useState([]);      // contas do Instagram no Hub
+  const [igId, setIgId] = useState("");
   const imgs = useRef({ logo: null, a: null, b: null, capa: null });
   const [fontOk, setFontOk] = useState(false);
 
   useEffect(() => {
     fetch("/api/instagram/me").then((r) => (r.ok ? r.json() : null)).then(setAcc).catch(() => setAcc(null));
+    fetch("/api/hub/accounts").then((r) => r.json()).then((d) => {
+      const list = (d.accounts || []).filter((a) => a.platform === "instagram");
+      setIgs(list); setIgId((list.find((a) => a.is_default) || list[0])?.id || "");
+    }).catch(() => {});
     loadImg("/icon.png").then((l) => { imgs.current.logo = l; render(); });
     Promise.all([document.fonts.load(`900 80px "Roboto Condensed"`), document.fonts.load(`800 80px "Roboto Condensed"`)])
       .then(() => setFontOk(true)).catch(() => setFontOk(true));
@@ -258,7 +264,7 @@ export default function Stories() {
         access: "public", handleUploadUrl: "/api/blob", multipart: file.size > 20 * 1024 * 1024,
       });
       if (mode === "now") {
-        const r = await fetch("/api/instagram/story", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ media_url: up.url, kind }) });
+        const r = await fetch("/api/instagram/story", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ media_url: up.url, kind, account_id: igId || undefined }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.error || "Falha ao publicar.");
         setMsg({ ok: true, text: "Story publicado! Ele fica 24 horas no ar." });
@@ -271,7 +277,7 @@ export default function Stories() {
             title: `Story · ${nome} · ${s.serie} Parte ${s.parte}`.slice(0, 100),
             description: s.modelo === "enquete" ? `A) ${s.opcaoA}\nB) ${s.opcaoB}` : (s.texto || s.titulo || ""),
             tags: [], ai: false, video_url: up.url, video_name: file.name, cover_url: null,
-            platforms: { instagram_story: { kind } },
+            platforms: igId && igs.length > 1 ? { [`instagram_story:${igId}`]: { kind } } : { instagram_story: { kind } },
           }),
         });
         const d = await r.json().catch(() => ({}));
@@ -285,7 +291,7 @@ export default function Stories() {
     }
   }
 
-  const blocked = acc === null;
+  const blocked = acc === null && !igs.length;
   const stickerMode = s.modelo === "enquete" && s.figurinha && !video;
   const cantGo = !!busy || blocked || (mode === "schedule" && (!when || new Date(when) < new Date(Date.now() + 60000)));
 
@@ -406,7 +412,14 @@ export default function Stories() {
             </>
           )}
           {msg && <div className={`notice ${msg.ok ? "ok" : "err"}`}>{msg.text} {msg.link && <a href={msg.link}>Ver na agenda</a>}</div>}
-          <p className="hint">Conta: {acc ? `@${acc.username}` : "—"}</p>
+          {igs.length > 1 ? (
+            <>
+              <label className="field small">Conta do Instagram</label>
+              <select value={igId} onChange={(e) => setIgId(e.target.value)}>
+                {igs.map((a) => <option key={a.id} value={a.id}>{a.nickname ? `${a.nickname} (${a.label})` : a.label}</option>)}
+              </select>
+            </>
+          ) : <p className="hint">Conta: {acc ? `@${acc.username}` : igs[0]?.label || "—"}</p>}
         </section>
       </div>
     </div>

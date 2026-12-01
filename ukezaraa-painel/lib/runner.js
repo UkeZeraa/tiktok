@@ -1,6 +1,7 @@
 import { del } from "@vercel/blob";
 import { db } from "@/lib/db";
-import { PUBLISHERS } from "@/lib/publishers";
+import { PUBLISHERS, resolveAccount } from "@/lib/publishers";
+import { parseTarget } from "@/lib/hub/accounts";
 
 // Executa um post da agenda: publica em cada rede marcada que ainda não deu certo.
 export async function runPost(id) {
@@ -16,14 +17,17 @@ export async function runPost(id) {
   if (!post) return { skipped: true };
 
   const results = { ...(post.results || {}) };
-  const targets = Object.keys(post.platforms || {}).filter((p) => PUBLISHERS[p] && results[p]?.state !== "ok" && results[p]?.state !== "warn");
+  // Cada chave é um destino: "instagram" (conta padrão) ou "instagram:<id da conta>".
+  const targets = Object.keys(post.platforms || {}).filter((k) => PUBLISHERS[parseTarget(k).kind] && results[k]?.state !== "ok" && results[k]?.state !== "warn");
 
   await Promise.all(
-    targets.map(async (p) => {
+    targets.map(async (k) => {
+      const t = parseTarget(k);
       try {
-        results[p] = { ...(await PUBLISHERS[p](post)), at: new Date().toISOString() };
+        const acc = await resolveAccount(t.platform, t.accountId);
+        results[k] = { ...(await PUBLISHERS[t.kind](post, post.platforms[k] || {}, acc)), account: acc.id, at: new Date().toISOString() };
       } catch (e) {
-        results[p] = { state: "err", msg: e.message, at: new Date().toISOString() };
+        results[k] = { state: "err", msg: e.message, at: new Date().toISOString() };
       }
     })
   );
@@ -41,7 +45,8 @@ export async function runPost(id) {
   }).eq("id", id);
 
   // Só apaga os arquivos quando todas as redes terminaram bem (se falhar, dá para tentar de novo).
-  if (allOk) await del([post.video_url, post.cover_url].filter(Boolean)).catch(() => {});
+  // (arquivos da Biblioteca ficam guardados: keep_files)
+  if (allOk && !post.keep_files) await del([post.video_url, post.cover_url, ...(post.media || []).map((m) => m.url)].filter(Boolean)).catch(() => {});
   return { status, results };
 }
 

@@ -74,6 +74,8 @@ export default function Studio() {
   const [pinComment, setPinComment] = useState("");
 
   const [selected, setSelected] = useState({ tiktok: false, instagram: false, youtube: false });
+  const [hub, setHub] = useState([]);           // contas do Hub (várias por rede)
+  const [accSel, setAccSel] = useState({});     // { instagram: [id, id], ... }
 
   const [tt, setTt] = useState({ privacy: "", comment: false, duet: false, stitch: false, disclose: false, yourBrand: false, branded: false, coverSec: 0 });
   const [ig, setIg] = useState({ feed: true });
@@ -100,6 +102,13 @@ export default function Studio() {
       setLoading(false);
     });
     fetch("/api/agenda/accounts").then((r) => r.json()).then(setSched).catch(() => {});
+    fetch("/api/hub/accounts").then((r) => r.json()).then((d) => {
+      const list = d.accounts || [];
+      setHub(list);
+      const def = {};
+      for (const a of list) if (a.is_default) def[a.platform] = [a.id];
+      setAccSel(def);
+    }).catch(() => {});
     const q = new URLSearchParams(window.location.search).get("agendar");
     if (q) {
       const d = /^\d{4}-\d{2}-\d{2}$/.test(q) ? new Date(`${q}T18:00`) : new Date(Date.now() + 86400000);
@@ -109,6 +118,20 @@ export default function Studio() {
       setWhen(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
     }
   }, []);
+
+  const hubOf = (pid) => hub.filter((a) => a.platform === pid);
+  const multi = PLATFORMS.some((p) => selected[p.id] && hubOf(p.id).length > 1);
+  const targetCount = PLATFORMS.filter((p) => selected[p.id]).reduce((n, p) => n + (hubOf(p.id).length > 1 ? (accSel[p.id] || []).length : 1), 0);
+  // chaves de destino: "instagram" (conta padrão) ou "instagram:<id>" quando há várias contas
+  function withAccounts(base) {
+    const out = {};
+    for (const [pid, opts] of Object.entries(base)) {
+      const list = hubOf(pid);
+      if (list.length > 1) for (const id of accSel[pid] || []) out[`${pid}:${id}`] = opts;
+      else out[pid] = opts;
+    }
+    return out;
+  }
 
   const ttCreator = acc.tiktok?.creator;
   const ttOptions = ttCreator?.privacy_level_options || [];
@@ -122,6 +145,7 @@ export default function Studio() {
     const p = [];
     if (!video) p.push("Escolha o vídeo.");
     if (!Object.values(selected).some(Boolean)) p.push("Marque pelo menos uma plataforma.");
+    for (const pl of PLATFORMS) if (selected[pl.id] && hub.filter((a) => a.platform === pl.id).length > 1 && !(accSel[pl.id] || []).length) p.push(`${pl.name}: escolha pelo menos uma conta.`);
     if (selected.youtube && !title.trim()) p.push("O YouTube precisa de título.");
     if (selected.tiktok && !tt.privacy) p.push("Escolha quem pode ver no TikTok.");
     if (selected.tiktok && tt.disclose && !tt.yourBrand && !tt.branded) p.push("TikTok: indique se o conteúdo promove você, terceiros ou ambos.");
@@ -137,7 +161,7 @@ export default function Studio() {
       });
     }
     return p;
-  }, [video, selected, title, tt, duration, ttMax, mode, when, sched]);
+  }, [video, selected, title, tt, duration, ttMax, mode, when, sched, hub, accSel]);
 
   function pickVideo(f) {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -229,10 +253,22 @@ export default function Studio() {
       if (selected.instagram) platforms.instagram = { share_to_feed: ig.feed };
       if (selected.youtube) platforms.youtube = { privacy: yt.privacy, short: yt.short };
       const { post } = await api("/api/agenda", {
-        scheduled_at: new Date(when).toISOString(), title, description, tags, ai,
-        video_url: vb.url, video_name: video.name, cover_url: coverBlob, comment: pinComment || null, platforms,
+        scheduled_at: (mode === "schedule" ? new Date(when) : new Date()).toISOString(), title, description, tags, ai,
+        video_url: vb.url, video_name: video.name, cover_url: coverBlob, comment: pinComment || null, platforms: withAccounts(platforms),
       });
-      setScheduled(post);
+      if (mode === "schedule") { setScheduled(post); return; }
+      // publicar agora em várias contas: o servidor publica e devolve o resultado de cada uma
+      setUpload({ pct: 100, label: "Publicando nas contas…" });
+      const r = await api(`/api/agenda/${post.id}/run`, {});
+      const by = {};
+      for (const [k, v] of Object.entries(r.results || {})) {
+        const [pid, id] = k.split(":");
+        const name = hub.find((a) => a.id === id);
+        const prev = by[pid];
+        const msg = `${name ? (name.nickname || name.label) + ": " : ""}${v.msg}`;
+        by[pid] = prev ? { state: prev.state === "err" || v.state === "err" ? "err" : prev.state === "warn" || v.state === "warn" ? "warn" : "ok", msg: `${prev.msg} · ${msg}` } : { state: v.state, msg, link: v.link };
+      }
+      setStatus(by);
     } catch (e) {
       setUpload({ pct: 0, label: "" });
       setStatus({ _: { state: "err", msg: e.message } });
@@ -242,6 +278,7 @@ export default function Studio() {
   }
 
   async function publish() {
+    if (multi) return schedule();   // várias contas: passa pelo servidor
     setRunning(true); setStatus({});
     const targets = PLATFORMS.filter((p) => selected[p.id]).map((p) => p.id);
     targets.forEach((id) => set(id, { state: "wait", msg: "Aguardando o envio do vídeo…" }));
@@ -380,6 +417,22 @@ export default function Studio() {
                   {acc[p.id] ? <span className="who">{who}</span> : <a className="link" href={p.login}>Conectar</a>}
                 </div>
 
+                {on && hubOf(p.id).length > 1 && (
+                  <div className="plat-body acc-pick">
+                    <span className="field small">Contas</span>
+                    {hubOf(p.id).map((a) => {
+                      const list = accSel[p.id] || [];
+                      return (
+                        <label key={a.id} className="check acc-opt" style={{ "--acc": a.color || p.color }}>
+                          <input type="checkbox" checked={list.includes(a.id)} disabled={running}
+                            onChange={(e) => setAccSel({ ...accSel, [p.id]: e.target.checked ? [...list, a.id] : list.filter((x) => x !== a.id) })} />
+                          <i className="acc-dot" /> {a.nickname || a.label}{a.is_default ? <em> · padrão</em> : null}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {on && p.id === "tiktok" && (
                   <div className="plat-body">
                     <label className="field small" htmlFor="ttp">Quem pode ver</label>
@@ -479,8 +532,8 @@ export default function Studio() {
           <button className="btn big" disabled={running || problems.length > 0} onClick={mode === "schedule" ? schedule : publish}
             title={problems.join(" ")}>
             {running ? (mode === "schedule" ? "Agendando…" : "Publicando…")
-              : mode === "schedule" ? `Agendar em ${Object.values(selected).filter(Boolean).length} rede(s)`
-              : `Publicar em ${Object.values(selected).filter(Boolean).length} rede(s)`}
+              : mode === "schedule" ? `Agendar em ${targetCount} ${targetCount === 1 ? "conta" : "contas"}`
+              : `Publicar em ${targetCount} ${targetCount === 1 ? "conta" : "contas"}`}
           </button>
           {!running && problems.length > 0 && video && <ul className="problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         </section>

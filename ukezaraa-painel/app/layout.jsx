@@ -3,7 +3,7 @@ import Link from "next/link";
 import AdminBar from "@/components/AdminBar";
 
 export const metadata = {
-  title: "UkeZaraa Studio",
+  title: "UkeZaraa Hub",
   description: "Publishing studio for the original animated stories of the UkeZaraa channel.",
   icons: { icon: "/icon.png", apple: "/icon.png" },
   appleWebApp: { capable: true, title: "UkeZaraa", statusBarStyle: "black-translucent" },
@@ -18,12 +18,13 @@ export default function RootLayout({ children }) {
         <header className="top">
           <Link href="/" className="brand">
             <img src="/icon.png" alt="" width={34} height={34} />
-            <span>UkeZaraa <em>Studio</em></span>
+            <span>UkeZaraa <em>Hub</em></span>
           </Link>
           <nav>
             <Link href="/studio">Estúdio</Link>
             <Link href="/agenda">Agenda</Link>
             <Link href="/stories">Stories</Link>
+            <Link href="/biblioteca">Biblioteca</Link>
             <Link href="/conexoes">Conexões</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>

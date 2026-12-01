@@ -2,15 +2,22 @@ import { NextResponse } from "next/server";
 import { getIgSession, graph } from "@/lib/instagram";
 import { isOurBlob } from "@/lib/auth";
 import { del } from "@vercel/blob";
+import { isAdmin } from "@/lib/admin";
+import { getHubAccount } from "@/lib/hub/accounts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
 
 // Publica um Story agora (imagem JPEG ou vídeo vertical já enviado ao Blob).
 export async function POST(request) {
-  const s = await getIgSession();
+  const { media_url, kind, account_id } = await request.json();
+  let s = null;
+  if (account_id && (await isAdmin())) {
+    const a = await getHubAccount(account_id).catch(() => null);
+    if (a?.platform === "instagram") s = { token: a.token, ig_id: a.ig_id };
+  }
+  s = s || (await getIgSession());
   if (!s) return NextResponse.json({ error: "Conecte o Instagram em Conexões." }, { status: 401 });
-  const { media_url, kind } = await request.json();
   if (!isOurBlob(media_url)) return NextResponse.json({ error: "Arquivo inválido." }, { status: 400 });
 
   const params = { media_type: "STORIES" };

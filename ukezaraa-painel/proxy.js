@@ -32,5 +32,7 @@ export const config = {
     "/api/tiktok/:path*",
     "/api/instagram/:path*",
     "/api/youtube/:path*",
+    "/api/hub/:path*",
+    "/biblioteca/:path*",
   ],
 };

@@ -2,84 +2,135 @@
 import { useEffect, useState } from "react";
 
 const PLATFORMS = [
-  { id: "tiktok", name: "TikTok", color: "#ff2d6f", me: "/api/me", login: "/api/auth/login", logout: "/api/auth/logout", page: "/dashboard",
-    who: (d) => d.user?.display_name || d.creator?.creator_nickname, pic: (d) => d.user?.avatar_url,
-    note: "Sandbox: posts saem privados até a TikTok aprovar o app e a auditoria." },
-  { id: "instagram", name: "Instagram", color: "#c13584", me: "/api/instagram/me", login: "/api/auth/instagram/login", logout: "/api/auth/instagram/logout", page: "/instagram",
-    who: (d) => `@${d.username}`, pic: (d) => d.picture, note: "Reels públicos." },
-  { id: "youtube", name: "YouTube", color: "#ff3b30", me: "/api/youtube/me", login: "/api/auth/youtube/login", logout: "/api/auth/youtube/logout", page: "/youtube",
-    who: (d) => d.title, pic: (d) => d.thumb, note: "Privado até o projeto do Google passar na auditoria da API." },
+  { id: "instagram", name: "Instagram", color: "#c13584", login: "/api/auth/instagram/login",
+    add: "Na tela da Meta, marque todas as contas do Instagram que você quer usar. Todas entram de uma vez.",
+    note: "Reels, fotos, carrosséis e Stories." },
+  { id: "tiktok", name: "TikTok", color: "#ff2d6f", login: "/api/auth/login",
+    add: "Para outra conta, saia do TikTok neste navegador antes. No Sandbox, a conta precisa estar na lista de usuários de teste do app.",
+    note: "Sandbox: posts saem privados até a auditoria do TikTok." },
+  { id: "youtube", name: "YouTube", color: "#ff3b30", login: "/api/auth/youtube/login",
+    add: "Escolha a conta do Google (ou o canal de marca) do outro canal na tela do Google.",
+    note: "Privado até o projeto do Google passar na auditoria da API." },
 ];
+const COLORS = ["#3fe0ff", "#ff9a1f", "#c13584", "#7cf29a", "#b48cff", "#ff5c7a", "#ffd23a", "#3f7bff"];
+
+async function call(path, method, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Algo deu errado.");
+  return d;
+}
+
+function Account({ a, brand, onChange, onRemove }) {
+  const [nick, setNick] = useState(a.nickname || "");
+  const [busy, setBusy] = useState(false);
+  async function save(patch) {
+    setBusy(true);
+    try { onChange((await call(`/api/hub/accounts/${a.id}`, "PATCH", patch)).account, patch.is_default); } catch (e) { alert(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="acc-row" style={{ "--acc": a.color || brand }}>
+      {a.picture ? <img src={a.picture} alt="" /> : <span className="acc-avatar">{(a.label || "?").replace("@", "")[0]}</span>}
+      <div className="acc-info">
+        <strong>{a.label}</strong>
+        <input className="text slim" placeholder="Apelido (ex.: Flux Deck)" value={nick} maxLength={40} disabled={busy}
+          onChange={(e) => setNick(e.target.value)} onBlur={() => nick !== (a.nickname || "") && save({ nickname: nick })} />
+        <div className="acc-colors">
+          {COLORS.map((c) => (
+            <button key={c} className={`swatch ${a.color === c ? "on" : ""}`} style={{ background: c }} aria-label={`Cor ${c}`} disabled={busy} onClick={() => save({ color: c })} />
+          ))}
+        </div>
+      </div>
+      <div className="acc-actions">
+        {a.is_default ? <span className="badge ok">Padrão</span>
+          : <button className="btn ghost small" disabled={busy} onClick={() => save({ is_default: true })}>Tornar padrão</button>}
+        <button className="link danger" disabled={busy} onClick={() => onRemove(a)}>Remover</button>
+      </div>
+    </div>
+  );
+}
 
 export default function Conexoes() {
   const [data, setData] = useState(null);
-  const [sched, setSched] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState("");
 
-  useEffect(() => {
-    Promise.all(PLATFORMS.map((p) => fetch(p.me).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
-      .then((list) => setData(Object.fromEntries(PLATFORMS.map((p, i) => [p.id, list[i]]))));
-    fetch("/api/agenda/accounts").then((r) => r.json()).then(setSched).catch(() => setSched({ db: false }));
-  }, []);
-  const saved = new Set((sched?.accounts || []).map((a) => a.platform));
+  const load = () => fetch("/api/hub/accounts").then((r) => r.json()).then(setData).catch(() => setData({ db: false, accounts: [] }));
+  useEffect(() => { load(); setOrigin(window.location.origin); }, []);
+
+  const accounts = data?.accounts || [];
+  function changed(acc, madeDefault) {
+    setData({
+      ...data,
+      accounts: accounts.map((x) => (x.id === acc.id ? acc : madeDefault && x.platform === acc.platform ? { ...x, is_default: false } : x)),
+    });
+  }
+  async function remove(a) {
+    if (!confirm(`Remover ${a.nickname || a.label} do Hub? Os posts agendados para essa conta vão falhar até você conectar de novo.`)) return;
+    try { await call(`/api/hub/accounts/${a.id}`, "DELETE"); load(); } catch (e) { alert(e.message); }
+  }
+  const mcp = `${origin}/api/mcp`;
 
   return (
     <div className="studio">
       <header className="studio-head">
         <div>
           <h1>Conexões</h1>
-          <p className="hint">As contas que o estúdio usa para publicar. Conectou uma vez, vale em qualquer aparelho em que você entrar com a senha.</p>
+          <p className="hint">Conecte quantas contas quiser de cada rede. Elas valem em qualquer aparelho em que você entrar com a senha.</p>
         </div>
         <div className="head-actions">
-          <a href="/agenda" className="btn ghost small">Agenda</a>
+          <a href="/biblioteca" className="btn ghost small">Biblioteca</a>
           <a href="/studio" className="btn small">Ir para o estúdio</a>
         </div>
       </header>
 
-      {sched && !sched.db && (
-        <div className="notice info">Para agendar posts, configure o banco (SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY) na Vercel. As publicações imediatas já funcionam.</div>
-      )}
-      {sched?.db && !sched.admin && (
-        <div className="notice info">Entre com a senha do estúdio em <a href="/entrar?next=/conexoes">/entrar</a> e reconecte as redes para liberar os agendamentos.</div>
-      )}
+      {data && !data.db && <div className="notice info">Configure o banco (SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY) na Vercel para guardar as contas.</div>}
+      {data?.error && <div className="notice err">{data.error}</div>}
 
       <div className="conn-grid">
         {PLATFORMS.map((p) => {
-          const d = data?.[p.id];
+          const list = accounts.filter((a) => a.platform === p.id);
           return (
-            <div key={p.id} className={`panel conn ${d ? "on" : ""}`} style={{ "--brand": p.color }}>
+            <div key={p.id} className={`panel conn ${list.length ? "on" : ""}`} style={{ "--brand": p.color }}>
               <div className="conn-top">
                 <span className="dot" />
                 <h2>{p.name}</h2>
-                <span className={`badge ${d ? "ok" : ""}`}>{data ? (d ? "Conectado" : "Desconectado") : "…"}</span>
+                <span className={`badge ${list.length ? "ok" : ""}`}>{data ? `${list.length} ${list.length === 1 ? "conta" : "contas"}` : "…"}</span>
               </div>
-              {d ? (
-                <div className="account">
-                  {p.pic(d) && <img src={p.pic(d)} alt="" />}
-                  <div className="name">{p.who(d)}</div>
-                </div>
-              ) : (
-                <p className="hint">Nenhuma conta conectada.</p>
-              )}
+              {list.map((a) => <Account key={a.id} a={a} brand={p.color} onChange={changed} onRemove={remove} />)}
+              {data && !list.length && <p className="hint">Nenhuma conta conectada.</p>}
               <p className="hint">{p.note}</p>
-              {sched?.db && sched?.admin && (
-                <p className={`sched-flag ${saved.has(p.id) ? "ok" : ""}`}>
-                  {saved.has(p.id) ? "✓ Pronto para agendamentos" : "Reconecte para liberar agendamentos"}
-                </p>
-              )}
               <div className="conn-actions">
-                {d ? (
-                  <>
-                    <a className="btn ghost small" href={p.login}>Reconectar</a>
-                    <a className="btn ghost small" href={p.logout} onClick={(e) => { if (!confirm(`Desconectar o ${p.name} de todos os aparelhos? Os agendamentos dessa rede param até você reconectar.`)) e.preventDefault(); }}>Desconectar</a>
-                    <a className="link" href={p.page}>Publicar só aqui</a>
-                  </>
-                ) : (
-                  <a className="btn small" href={p.login}>Conectar</a>
-                )}
+                <a className="btn small" href={p.login}>{list.length ? "Adicionar outra conta" : "Conectar"}</a>
               </div>
+              {list.length > 0 && <p className="hint small">{p.add}</p>}
             </div>
           );
         })}
+
+        <div className="panel conn on mcp-card" style={{ "--brand": "#d97757" }}>
+          <div className="conn-top">
+            <span className="dot" />
+            <h2>Conector do Claude</h2>
+            <span className="badge">MCP</span>
+          </div>
+          <p className="hint">Deixa o Claude ver suas contas, a biblioteca e a agenda, e criar e agendar posts por você.</p>
+          <label className="field small">Endereço do conector</label>
+          <div className="copy-row">
+            <input className="text slim" readOnly value={mcp} onFocus={(e) => e.target.select()} />
+            <button className="btn ghost small" onClick={() => { navigator.clipboard.writeText(mcp); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+              {copied ? "Copiado" : "Copiar"}
+            </button>
+          </div>
+          <ol className="steps-list">
+            <li>No Claude, abra <strong>Configurações → Conectores</strong> e clique em <strong>Adicionar conector personalizado</strong>.</li>
+            <li>Dê o nome <strong>UkeZaraa Hub</strong>, cole o endereço acima e clique em <strong>Adicionar</strong>.</li>
+            <li>Clique em <strong>Conectar</strong>: abre esta central pedindo a senha. Autorize.</li>
+            <li>Pronto. Peça, por exemplo: “agenda o vídeo da Parte 16 da biblioteca no @ukezaraa amanhã às 11h”.</li>
+          </ol>
+          <p className="hint small">Para desconectar o Claude de todos os lugares, troque o valor de <code>MCP_REVOKE</code> na Vercel e faça um novo deploy.</p>
+        </div>
       </div>
     </div>
   );

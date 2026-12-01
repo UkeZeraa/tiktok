@@ -1,53 +1,47 @@
-import { db, dbReady } from "@/lib/db";
-import { encrypt, decrypt } from "@/lib/secure";
+// Ponte com o código antigo: agora as contas ficam em hub_accounts (várias por rede).
+import { dbReady } from "@/lib/db";
 import { isAdmin } from "@/lib/admin";
+import {
+  saveHubAccount, getDefaultAccount, listHubAccounts, updateHubSecret,
+} from "@/lib/hub/accounts";
 
-// Guarda as chaves de uma rede no banco, para os posts agendados saírem sem o navegador.
-// Só grava quando quem conectou é o administrador (senha do estúdio), nunca um visitante.
-export async function saveAccountIfAdmin(platform, { label, picture, ...secret }) {
+// Guarda a conta no banco, só quando quem conectou é o administrador (senha do estúdio).
+export async function saveAccountIfAdmin(platform, data) {
   if (!dbReady() || !(await isAdmin())) return false;
-  const { error } = await db().from("accounts").upsert({
-    platform,
-    label: label || null,
-    picture: picture || null,
-    secret: encrypt(secret),
-    updated_at: new Date().toISOString(),
-  });
-  if (error) console.error("[accounts] falha ao salvar", platform, error.message);
-  return !error;
+  try {
+    await saveHubAccount(platform, data);
+    return true;
+  } catch (e) {
+    console.error("[accounts] falha ao salvar", platform, e.message);
+    return false;
+  }
 }
 
+// Conta padrão da rede.
 export async function getAccount(platform) {
-  const { data, error } = await db().from("accounts").select("*").eq("platform", platform).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-  return { label: data.label, picture: data.picture, updated_at: data.updated_at, ...decrypt(data.secret) };
+  return getDefaultAccount(platform);
 }
 
-export async function updateAccountSecret(platform, secret) {
-  const { error } = await db().from("accounts").update({ secret: encrypt(secret), updated_at: new Date().toISOString() }).eq("platform", platform);
-  if (error) throw new Error(error.message);
+export async function updateAccountSecret(accountId, secret) {
+  return updateHubSecret(accountId, secret);
 }
 
-// Conta salva no banco, entregue só para quem entrou com a senha do estúdio.
-// É o que deixa qualquer aparelho logado usar as redes, sem reconectar em cada um.
+export async function listAccounts() {
+  return listHubAccounts();
+}
+
+// Conta padrão para quem entrou com a senha (deixa qualquer aparelho usar as redes).
 export async function adminAccount(platform) {
   try {
     if (!dbReady() || !(await isAdmin())) return null;
-    return await getAccount(platform);
+    return await getDefaultAccount(platform);
   } catch {
     return null;
   }
 }
 
-export async function deleteAccountIfAdmin(platform) {
-  if (!dbReady() || !(await isAdmin())) return false;
-  const { error } = await db().from("accounts").delete().eq("platform", platform);
-  return !error;
-}
-
-export async function listAccounts() {
-  const { data, error } = await db().from("accounts").select("platform,label,picture,updated_at");
-  if (error) throw new Error(error.message);
-  return data || [];
+// Sair de uma rede pelo menu antigo só apaga o cookie deste navegador.
+// Remover uma conta do Hub é feito em Conexões (botão Remover).
+export async function deleteAccountIfAdmin() {
+  return false;
 }
