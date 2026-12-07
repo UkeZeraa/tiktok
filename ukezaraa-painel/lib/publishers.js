@@ -1,5 +1,6 @@
 // Publicação feita pelo servidor (sem navegador), usada pelos agendamentos.
 import { getDefaultAccount, getHubAccount, updateHubSecret, accountName } from "@/lib/hub/accounts";
+import { pollParams, pollFailed } from "@/lib/hub/poll";
 import { GRAPH } from "@/lib/instagram";
 import { postYouTubeComment } from "@/lib/youtube";
 
@@ -138,10 +139,11 @@ async function waitContainer(id, token, label = "o post") {
   throw new Error(`O Instagram demorou demais para processar ${label}.`);
 }
 
-async function finishInstagram(post, acc, creationId) {
+async function finishInstagram(post, acc, creationId, o = {}, container = {}) {
   const pub = await graph(`/${acc.ig_id}/media_publish`, acc.token, { creation_id: creationId }, "POST");
   const m = await graph(`/${pub.id}`, acc.token, { fields: "permalink" }).catch(() => ({}));
   const notes = [];
+  if (o.poll) notes.push(pollFailed(container) || pollFailed(pub) ? "A enquete não foi criada pelo Instagram" : "Enquete na legenda ativa");
   if (post.comment) {
     try { await graph(`/${pub.id}/comments`, acc.token, { message: post.comment }, "POST"); notes.push("Comentário publicado: fixe pelo app."); }
     catch (e) { notes.push(`Comentário não publicado: ${e.message}`); }
@@ -150,16 +152,18 @@ async function finishInstagram(post, acc, creationId) {
 }
 
 // Foto única ou carrossel (até 10 itens, imagens e vídeos misturados).
-async function publishInstagramImages(post, acc) {
+async function publishInstagramImages(post, acc, o = {}) {
   const items = post.media.slice(0, 10);
   const caption = buildCaption(post);
+  const poll = o.poll ? pollParams(o.poll) : {};
+  if (o.poll && !post.description?.trim()) throw new Error("Enquete precisa de legenda: a legenda é a pergunta.");
   if (items.length === 1) {
     const it = items[0];
-    const params = it.kind === "video" ? { media_type: "REELS", video_url: it.url, caption } : { image_url: it.url, caption };
+    const params = { ...(it.kind === "video" ? { media_type: "REELS", video_url: it.url, caption } : { image_url: it.url, caption }), ...poll };
     if (post.ai) params.is_ai_generated = "true";
     const c = await graph(`/${acc.ig_id}/media`, acc.token, params, "POST");
     await waitContainer(c.id, acc.token);
-    return finishInstagram(post, acc, c.id);
+    return finishInstagram(post, acc, c.id, o, c);
   }
   const children = [];
   for (const [i, it] of items.entries()) {
@@ -168,27 +172,29 @@ async function publishInstagramImages(post, acc) {
     if (it.kind === "video") await waitContainer(c.id, acc.token, `o vídeo ${i + 1} do carrossel`);
     children.push(c.id);
   }
-  const params = { media_type: "CAROUSEL", children: children.join(","), caption };
+  const params = { media_type: "CAROUSEL", children: children.join(","), caption, ...poll };
   if (post.ai) params.is_ai_generated = "true";
   const car = await graph(`/${acc.ig_id}/media`, acc.token, params, "POST");
   await waitContainer(car.id, acc.token, "o carrossel");
-  return finishInstagram(post, acc, car.id);
+  return finishInstagram(post, acc, car.id, o, car);
 }
 
 export async function publishInstagram(post, o = {}, acc) {
-  if (post.media?.length) return publishInstagramImages(post, acc);
+  if (post.media?.length) return publishInstagramImages(post, acc, o);
+  if (o.poll && !post.description?.trim()) throw new Error("Enquete precisa de legenda: a legenda é a pergunta.");
   const params = {
     media_type: "REELS",
     video_url: post.video_url,
     caption: buildCaption(post),
     share_to_feed: o.share_to_feed === false ? "false" : "true",
+    ...(o.poll ? pollParams(o.poll) : {}),
   };
   if (post.ai) params.is_ai_generated = "true";
   if (post.cover_url) params.cover_url = post.cover_url;
 
   const c = await graph(`/${acc.ig_id}/media`, acc.token, params, "POST");
   await waitContainer(c.id, acc.token);
-  return finishInstagram(post, acc, c.id);
+  return finishInstagram(post, acc, c.id, o, c);
 }
 
 /* ---------------- YouTube ---------------- */

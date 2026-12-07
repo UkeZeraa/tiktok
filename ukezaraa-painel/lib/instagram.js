@@ -43,5 +43,5 @@ export async function graph(path, { token, method = "GET", params = {} } = {}) {
     res = await fetch(url, { method, body, cache: "no-store" });
   }
   const json = await res.json().catch(() => ({}));
-  return { ok: res.ok && !json.error, json };
+  return { ok: res.ok && !json?.error, json };
 }
