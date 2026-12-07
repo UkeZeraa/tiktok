@@ -1,4 +1,4 @@
-import { del } from "@vercel/blob";
+import { removeFiles as del } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { PUBLISHERS, resolveAccount } from "@/lib/publishers";
 import { parseTarget } from "@/lib/hub/accounts";

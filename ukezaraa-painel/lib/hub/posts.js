@@ -1,5 +1,5 @@
 // Regras dos posts da agenda, usadas pelo site e pelo conector do Claude.
-import { del } from "@vercel/blob";
+import { removeFiles as del } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { isOurBlob } from "@/lib/auth";
 import { listHubAccounts, parseTarget, accountName, getHubAccount, getDefaultAccount } from "@/lib/hub/accounts";

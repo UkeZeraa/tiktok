@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { uploadPresigned } from "@vercel/blob/client";
+import { uploadFile as uploadPresigned } from "@/lib/upload";
 
 export default function YouTubePage() {
   const [me, setMe] = useState(null);

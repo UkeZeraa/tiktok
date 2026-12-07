@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { uploadPresigned } from "@vercel/blob/client";
+import { uploadFile as uploadPresigned } from "@/lib/upload";
 
 const TYPES = "video/mp4,video/quicktime,image/jpeg,image/png,image/webp";
 const mb = (n) => (n ? `${(n / 1024 / 1024).toFixed(1)} MB` : "");

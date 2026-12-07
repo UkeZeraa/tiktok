@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { del } from "@vercel/blob";
+import { removeFiles as del } from "@/lib/storage";
 import { getIgSession, graph } from "@/lib/instagram";
 
 export const dynamic = "force-dynamic";

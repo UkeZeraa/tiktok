@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getIgSession, graph } from "@/lib/instagram";
 import { isOurBlob } from "@/lib/auth";
-import { del } from "@vercel/blob";
+import { removeFiles as del } from "@/lib/storage";
 import { isAdmin } from "@/lib/admin";
 import { getHubAccount } from "@/lib/hub/accounts";
 

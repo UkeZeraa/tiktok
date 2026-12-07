@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { uploadPresigned } from "@vercel/blob/client";
+import { uploadFile as uploadPresigned } from "@/lib/upload";
 import { PLANS } from "@/lib/plans";
 
 const PLAT = {

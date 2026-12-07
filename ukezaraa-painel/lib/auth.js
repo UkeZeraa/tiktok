@@ -1,3 +1,4 @@
+import { isOurFile } from "@/lib/storage";
 import { getSession } from "@/lib/tiktok";
 import { getIgSession } from "@/lib/instagram";
 import { getYtSession } from "@/lib/youtube";
@@ -8,10 +9,7 @@ export async function anySession() {
   return (await isAdmin()) || (await getSession()) || (await getIgSession()) || (await getYtSession());
 }
 
+// Arquivo guardado por este site (Vercel Blob ou Cloudflare R2).
 export function isOurBlob(url) {
-  try {
-    return new URL(url).hostname.endsWith(".blob.vercel-storage.com");
-  } catch {
-    return false;
-  }
+  return isOurFile(url);
 }

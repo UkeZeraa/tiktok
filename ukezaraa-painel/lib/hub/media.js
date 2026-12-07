@@ -1,5 +1,5 @@
 // Biblioteca de mídia: arquivos guardados no Blob para usar em posts (pelo site ou pelo Claude).
-import { put, del } from "@vercel/blob";
+import { putFile, removeFiles as del } from "@/lib/storage";
 import { db } from "@/lib/db";
 import { isOurBlob } from "@/lib/auth";
 
@@ -50,8 +50,8 @@ export async function importMedia(sourceUrl, name) {
   if (buf.length > MAX_IMPORT) throw new Error("Arquivo grande demais (máximo 200 MB).");
   const ext = type.split("/")[1]?.replace("quicktime", "mov").replace("jpeg", "jpg") || "bin";
   const safe = String(name || u.pathname.split("/").pop() || "arquivo").replace(/\.[a-z0-9]+$/i, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) || "arquivo";
-  const blob = await put(`biblioteca/${safe}.${ext}`, buf, { access: "public", contentType: type, addRandomSuffix: true });
-  return registerMedia({ url: blob.url, name: name || safe, kind, size: buf.length });
+  const url = await putFile(`biblioteca/${safe}.${ext}`, buf, type);
+  return registerMedia({ url, name: name || safe, kind, size: buf.length });
 }
 
 export async function deleteMedia(id) {

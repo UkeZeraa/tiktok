@@ -2,7 +2,7 @@
 import "@fontsource/roboto-condensed/800.css";
 import "@fontsource/roboto-condensed/900.css";
 import { useEffect, useRef, useState } from "react";
-import { uploadPresigned } from "@vercel/blob/client";
+import { uploadFile as uploadPresigned } from "@/lib/upload";
 
 // Padrão dos Stories da série (chat "Reencarnação de aranha em fantasia"):
 // "VOCÊ DECIDE A PARTE N" no topo · quadro arredondado cortado na diagonal com A e B · círculo "OU"

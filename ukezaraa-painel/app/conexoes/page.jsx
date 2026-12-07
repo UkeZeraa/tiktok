@@ -52,6 +52,56 @@ function Account({ a, brand, onChange, onRemove }) {
   );
 }
 
+// Onde os arquivos ficam (Cloudflare R2 ou Vercel Blob) e limpeza do Blob.
+function Armazenamento() {
+  const [mode, setMode] = useState(null);
+  const [prev, setPrev] = useState(null);
+  const [falhos, setFalhos] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  useEffect(() => { fetch("/api/storage").then((r) => r.json()).then((d) => setMode(d.mode)).catch(() => setMode("blob")); }, []);
+  async function preview(f = falhos) {
+    setBusy("ver"); setMsg("");
+    const d = await fetch(`/api/storage/limpeza${f ? "?incluir_falhos=1" : ""}`).then((r) => r.json()).catch(() => ({ error: "Falha ao ler o Blob." }));
+    setPrev(d); setBusy("");
+  }
+  async function clean() {
+    if (!confirm(`Apagar ${prev.apagar.arquivos} arquivo(s) do Vercel Blob (${prev.apagar.mb} MB)? Não dá para desfazer.`)) return;
+    setBusy("limpar");
+    const d = await fetch("/api/storage/limpeza", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ incluir_falhos: falhos }) }).then((r) => r.json()).catch(() => ({ error: "Falha." }));
+    setMsg(d.error ? d.error : `Pronto: ${d.apagados.arquivos} arquivo(s) apagados, ${d.apagados.mb} MB liberados.`);
+    setBusy(""); preview();
+  }
+  return (
+    <div className="panel conn on" style={{ "--brand": mode === "r2" ? "#f38020" : "#888" }}>
+      <div className="conn-top">
+        <span className="dot" />
+        <h2>Armazenamento</h2>
+        <span className={`badge ${mode === "r2" ? "ok" : ""}`}>{mode === "r2" ? "Cloudflare R2" : mode ? "Vercel Blob" : "…"}</span>
+      </div>
+      <p className="hint">
+        {mode === "r2" ? "Arquivos novos vão para o Cloudflare R2 (10 GB grátis). Os antigos que estão no Blob continuam funcionando."
+          : "Arquivos vão para o Vercel Blob (1 GB no plano grátis). Configure o Cloudflare R2 na Vercel para ter 10 GB."}
+      </p>
+      <label className="field small">Liberar espaço no Vercel Blob</label>
+      <label className="check"><input type="checkbox" checked={falhos} onChange={(e) => { setFalhos(e.target.checked); setPrev(null); }} /> Incluir arquivos de posts com erro (não dá mais para "Tentar de novo" neles)</label>
+      {prev?.error && <div className="notice err">{prev.error}</div>}
+      {prev && !prev.error && (
+        <p className="hint">
+          No Blob: {prev.total.arquivos} arquivos ({prev.total.mb} MB). Em uso por posts agendados e Biblioteca: {prev.em_uso.arquivos}.
+          {!falhos && prev.de_posts_com_erro.arquivos > 0 && ` De posts com erro: ${prev.de_posts_com_erro.arquivos} (${prev.de_posts_com_erro.mb} MB).`}
+          {" "}<strong>Dá para apagar: {prev.apagar.arquivos} ({prev.apagar.mb} MB).</strong>
+        </p>
+      )}
+      {msg && <div className="notice info">{msg}</div>}
+      <div className="conn-actions">
+        <button className="btn ghost small" disabled={!!busy} onClick={() => preview()}>{busy === "ver" ? "Contando…" : "Ver o que dá para apagar"}</button>
+        {prev?.apagar?.arquivos > 0 && <button className="btn small" disabled={!!busy} onClick={clean}>{busy === "limpar" ? "Apagando…" : "Liberar espaço"}</button>}
+      </div>
+    </div>
+  );
+}
+
 export default function Conexoes() {
   const [data, setData] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -109,6 +159,8 @@ export default function Conexoes() {
             </div>
           );
         })}
+
+        <Armazenamento />
 
         <div className="panel conn on mcp-card" style={{ "--brand": "#d97757" }}>
           <div className="conn-top">

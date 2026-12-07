@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { uploadPresigned } from "@vercel/blob/client";
+import { uploadFile as uploadPresigned } from "@/lib/upload";
 
 const PLATFORMS = [
   { id: "tiktok", name: "TikTok", color: "#ff2d6f", login: "/api/auth/login", me: "/api/me" },

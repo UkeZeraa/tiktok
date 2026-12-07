@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { del } from "@vercel/blob";
+import { removeFiles as del } from "@/lib/storage";
 import { getYtSession, accessToken, postYouTubeComment } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
