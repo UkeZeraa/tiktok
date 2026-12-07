@@ -62,6 +62,42 @@ function Pill({ post, onOpen, onDragStart }) {
   );
 }
 
+// Enquete na legenda do Instagram: mostra as opções e, depois de publicado, a porcentagem de votos.
+function Votacao({ post }) {
+  const keys = Object.keys(post.platforms || {}).filter((k) => post.platforms[k]?.poll);
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setData(null); }, [post.id]);
+  if (!keys.length) return null;
+  const poll = post.platforms[keys[0]].poll;
+  const published = keys.some((k) => post.results?.[k]?.state === "ok");
+  async function load() {
+    setBusy(true);
+    const r = await fetch(`/api/hub/votacao?post=${post.id}`).then((x) => x.json()).catch(() => ({ error: "Falha ao ler." }));
+    setData(r); setBusy(false);
+  }
+  return (
+    <div className="poll-result">
+      <label className="field small">Enquete na legenda <span className="hint">{poll.extended ? "sem prazo" : "3 dias"}</span></label>
+      {!data && <div className="poll-opts">{poll.options.map((o, i) => <span key={i} className="poll-chip">{"ABCD"[i]}: {o}</span>)}</div>}
+      {data?.error && <div className="notice err">{data.error}</div>}
+      {data?.enquetes?.map((e, i) => (
+        <div key={i} className="poll-acc">
+          {data.enquetes.length > 1 && <strong>{e.conta}</strong>}
+          {e.aviso && <span className="hint">{e.aviso}</span>}
+          {e.opcoes?.map((o) => (
+            <div key={o.opcao} className={`poll-bar ${e.vencedora?.opcao === o.opcao ? "win" : ""}`}>
+              <span>{o.opcao}: {o.texto}</span><b>{o.porcentagem}%</b>
+              <i style={{ width: `${Math.max(2, o.porcentagem)}%` }} />
+            </div>
+          ))}
+        </div>
+      ))}
+      {published && <button className="btn ghost small" disabled={busy} onClick={load}>{busy ? "Lendo…" : data ? "Atualizar votação" : "Ver votação"}</button>}
+    </div>
+  );
+}
+
 function Detail({ post, onClose, onChanged }) {
   const [when, setWhen] = useState(toLocalInput(post.scheduled_at));
   const [title, setTitle] = useState(post.title || "");
@@ -158,6 +194,8 @@ function Detail({ post, onClose, onChanged }) {
           );
         })}
       </div>
+
+      <Votacao post={post} />
 
       {msg && <div className="notice info">{msg}</div>}
 
