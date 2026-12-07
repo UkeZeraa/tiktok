@@ -1,7 +1,7 @@
 // Ferramentas do Hub. As mesmas definições servem ao conector MCP do Claude e, depois, ao chat do site.
 import { listHubAccounts, accountName, parseTarget } from "@/lib/hub/accounts";
 import { listMedia, getMedia, importMedia } from "@/lib/hub/media";
-import { createPost, listPosts, getPost, updatePost, deletePost, PostError } from "@/lib/hub/posts";
+import { createPost, listPosts, getPost, updatePost, deletePost, postPolls, PostError } from "@/lib/hub/posts";
 
 const TZ = "America/Sao_Paulo";
 const NET = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", instagram_story: "Story do Instagram" };
@@ -110,6 +110,8 @@ export const TOOLS = [
         youtube_short: { type: "boolean", description: "Adicionar #Shorts ao título (padrão: true)." },
         tiktok_privacidade: { type: "string", enum: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] },
         instagram_no_feed: { type: "boolean", description: "Reels também no feed (padrão: true)." },
+        enquete_opcoes: { type: "array", items: { type: "string", maxLength: 25 }, minItems: 2, maxItems: 4, description: "Enquete na legenda do Instagram (Reels, imagem ou carrossel; Stories não aceitam). 2 a 4 opções de até 25 caracteres. A legenda vira a pergunta. Não dá para mudar depois." },
+        enquete_sem_prazo: { type: "boolean", description: "Enquete fica aberta sem prazo (o padrão do Instagram é 3 dias)." },
       },
       required: ["contas", "formato", "midia_ids", "quando"],
       additionalProperties: false,
@@ -134,7 +136,10 @@ export const TOOLS = [
       for (const acc of chosen) {
         if (f !== "video" && acc.platform !== "instagram") throw new PostError(`${NET[acc.platform]} não recebe ${f}. Use só contas do Instagram.`);
         if (f === "story") platforms[`instagram_story:${acc.id}`] = { kind: items[0].kind };
-        else if (acc.platform === "instagram") platforms[`instagram:${acc.id}`] = { share_to_feed: a.instagram_no_feed !== false };
+        else if (acc.platform === "instagram") platforms[`instagram:${acc.id}`] = {
+          share_to_feed: a.instagram_no_feed !== false,
+          ...(a.enquete_opcoes?.length ? { poll: { options: a.enquete_opcoes, extended: Boolean(a.enquete_sem_prazo) } } : {}),
+        };
         else if (acc.platform === "youtube") platforms[`youtube:${acc.id}`] = { privacy: a.youtube_privacidade || "public", short: a.youtube_short !== false };
         else if (acc.platform === "tiktok") {
           if (!a.tiktok_privacidade) throw new PostError("Pergunte ao usuário quem pode ver no TikTok e envie tiktok_privacidade.");
@@ -142,6 +147,8 @@ export const TOOLS = [
         }
       }
       if (f === "video" && chosen.some((x) => x.platform === "youtube") && !a.titulo) throw new PostError("O YouTube precisa de título.");
+      if (a.enquete_opcoes?.length && f === "story") throw new PostError("Stories não aceitam enquete pela API. Use video, imagem ou carrossel.");
+      if (a.enquete_opcoes?.length && !chosen.some((x) => x.platform === "instagram")) throw new PostError("Enquete só funciona em contas do Instagram.");
 
       let cover = null;
       if (a.capa_id) {
@@ -198,6 +205,16 @@ export const TOOLS = [
       const [p, accounts] = await Promise.all([getPost(id), listHubAccounts()]);
       if (!p) throw new PostError("Post não encontrado.");
       return { ...summarize(p, accounts), legenda: p.description, hashtags: p.tags, comentario: p.comment };
+    },
+  },
+  {
+    name: "hub_ver_votacao",
+    title: "Ver resultado da enquete",
+    description: "Mostra a porcentagem de votos de cada opção da enquete na legenda de um post do Instagram já publicado, e a opção que está ganhando.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "Id do post da agenda." } }, required: ["id"], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run({ id }) {
+      return { enquetes: await postPolls(id) };
     },
   },
   {
