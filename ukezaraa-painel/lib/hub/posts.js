@@ -2,14 +2,15 @@
 import { del } from "@vercel/blob";
 import { db } from "@/lib/db";
 import { isOurBlob } from "@/lib/auth";
-import { listHubAccounts, parseTarget, accountName } from "@/lib/hub/accounts";
+import { listHubAccounts, parseTarget, accountName, getHubAccount, getDefaultAccount } from "@/lib/hub/accounts";
+import { cleanPoll, readPoll } from "@/lib/hub/poll";
 
 export const KINDS = ["tiktok", "instagram", "youtube", "instagram_story"];
 
 export class PostError extends Error {}
 
 // Confere destinos ("instagram" ou "instagram:<id>") e o tipo de mídia de cada rede.
-async function checkTargets(platforms, { hasVideo, media }) {
+async function checkTargets(platforms, { hasVideo, media, description }) {
   const accounts = await listHubAccounts();
   const out = {};
   for (const [key, opts] of Object.entries(platforms || {})) {
@@ -24,7 +25,13 @@ async function checkTargets(platforms, { hasVideo, media }) {
     }
     if ((t.kind === "tiktok" || t.kind === "youtube") && !hasVideo) throw new PostError(`${t.kind === "tiktok" ? "TikTok" : "YouTube"} só recebe vídeo.`);
     if (t.kind === "instagram_story" && media.length > 1) throw new PostError("Story leva um arquivo só.");
-    out[key] = opts && typeof opts === "object" ? opts : {};
+    out[key] = opts && typeof opts === "object" ? { ...opts } : {};
+    if (out[key].poll) {
+      if (t.kind !== "instagram") throw new PostError("Enquete só existe no feed e nos Reels do Instagram (Stories e outras redes não aceitam).");
+      try { out[key].poll = cleanPoll(out[key].poll); } catch (e) { throw new PostError(e.message); }
+      if (out[key].poll && !String(description || "").trim()) throw new PostError("Enquete precisa de legenda: a legenda é a pergunta.");
+      if (!out[key].poll) delete out[key].poll;
+    }
   }
   if (!Object.keys(out).length) throw new PostError("Escolha pelo menos uma conta ou rede.");
   return out;
@@ -38,7 +45,7 @@ export async function createPost(b, source = "painel") {
   if (b.cover_url && !isOurBlob(b.cover_url)) throw new PostError("Capa inválida.");
   if (media.some((m) => !isOurBlob(m.url))) throw new PostError("Arquivo da galeria inválido.");
   if (!b.video_url && !media.length) throw new PostError("O post precisa de um vídeo ou de imagens.");
-  const platforms = await checkTargets(b.platforms, { hasVideo: Boolean(b.video_url), media });
+  const platforms = await checkTargets(b.platforms, { hasVideo: Boolean(b.video_url), media, description: b.description });
 
   const { data, error } = await db().from("posts").insert({
     scheduled_at: when.toISOString(),
@@ -99,4 +106,26 @@ export async function deletePost(id) {
   if (!data) throw new PostError("Este post está sendo publicado agora ou não existe.");
   if (!data.keep_files) await del([data.video_url, data.cover_url, ...(data.media || []).map((m) => m.url)].filter(Boolean)).catch(() => {});
   return true;
+}
+
+// Resultado das enquetes de um post já publicado (uma por conta do Instagram).
+export async function postPolls(id) {
+  const p = await getPost(id);
+  if (!p) throw new PostError("Post não encontrado.");
+  const out = [];
+  for (const k of Object.keys(p.platforms || {})) {
+    const t = parseTarget(k);
+    if (t.kind !== "instagram" || !p.platforms[k]?.poll) continue;
+    const r = p.results?.[k];
+    if (r?.state !== "ok" || !r.media_id) { out.push({ conta: k, aviso: "Ainda não publicado: a votação começa quando o post sair." }); continue; }
+    const acc = r.account ? await getHubAccount(r.account) : await getDefaultAccount("instagram");
+    if (!acc) { out.push({ conta: k, aviso: "Conta removida do Hub." }); continue; }
+    try {
+      const opcoes = await readPoll(r.media_id, acc.token);
+      out.push({ conta: accountName(acc), link: r.link, opcoes, vencedora: opcoes?.length ? [...opcoes].sort((a, b) => b.porcentagem - a.porcentagem)[0] : null });
+    } catch (e) {
+      out.push({ conta: accountName(acc), aviso: e.message });
+    }
+  }
+  return out;
 }
