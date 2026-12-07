@@ -79,6 +79,8 @@ export default function Studio() {
 
   const [tt, setTt] = useState({ privacy: "", comment: false, duet: false, stitch: false, disclose: false, yourBrand: false, branded: false, coverSec: 0 });
   const [ig, setIg] = useState({ feed: true });
+  const [poll, setPoll] = useState({ on: false, a: "", b: "", c: "", d: "", extended: false });   // enquete na legenda (Instagram)
+  const pollData = poll.on ? { options: [poll.a, poll.b, poll.c, poll.d].map((x) => x.trim()).filter(Boolean), extended: poll.extended } : null;
   const [yt, setYt] = useState({ privacy: "public", short: true });
 
   const [mode, setMode] = useState("now");
@@ -145,6 +147,11 @@ export default function Studio() {
     const p = [];
     if (!video) p.push("Escolha o vídeo.");
     if (!Object.values(selected).some(Boolean)) p.push("Marque pelo menos uma plataforma.");
+    if (selected.instagram && poll.on) {
+      const n = [poll.a, poll.b, poll.c, poll.d].filter((x) => x.trim()).length;
+      if (n < 2) p.push("Enquete: preencha pelo menos as opções A e B.");
+      if (!description.trim()) p.push("Enquete: escreva a legenda, ela é a pergunta da enquete.");
+    }
     for (const pl of PLATFORMS) if (selected[pl.id] && hub.filter((a) => a.platform === pl.id).length > 1 && !(accSel[pl.id] || []).length) p.push(`${pl.name}: escolha pelo menos uma conta.`);
     if (selected.youtube && !title.trim()) p.push("O YouTube precisa de título.");
     if (selected.tiktok && !tt.privacy) p.push("Escolha quem pode ver no TikTok.");
@@ -161,7 +168,7 @@ export default function Studio() {
       });
     }
     return p;
-  }, [video, selected, title, tt, duration, ttMax, mode, when, sched, hub, accSel]);
+  }, [video, selected, title, tt, duration, ttMax, mode, when, sched, hub, accSel, poll, description]);
 
   function pickVideo(f) {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -199,7 +206,7 @@ export default function Studio() {
   async function runInstagram(blobUrl, coverBlob) {
     set("instagram", { state: "run", msg: "Criando o Reel…" });
     const { container_id } = await api("/api/instagram/publish", {
-      video_url: blobUrl, caption, share_to_feed: ig.feed, is_ai_generated: ai, cover_url: coverBlob || undefined,
+      video_url: blobUrl, caption, share_to_feed: ig.feed, is_ai_generated: ai, cover_url: coverBlob || undefined, poll: pollData || undefined,
     });
     for (let i = 0; i < 150; i++) {
       await sleep(4000);
@@ -250,7 +257,7 @@ export default function Studio() {
         privacy_level: tt.privacy, allow_comment: tt.comment, allow_duet: tt.duet, allow_stitch: tt.stitch,
         your_brand: tt.disclose && tt.yourBrand, branded: tt.disclose && tt.branded, cover_ms: Number(tt.coverSec) * 1000,
       };
-      if (selected.instagram) platforms.instagram = { share_to_feed: ig.feed };
+      if (selected.instagram) platforms.instagram = { share_to_feed: ig.feed, ...(pollData ? { poll: pollData } : {}) };
       if (selected.youtube) platforms.youtube = { privacy: yt.privacy, short: yt.short };
       const { post } = await api("/api/agenda", {
         scheduled_at: (mode === "schedule" ? new Date(when) : new Date()).toISOString(), title, description, tags, ai,
@@ -478,6 +485,18 @@ export default function Studio() {
                 {on && p.id === "instagram" && (
                   <div className="plat-body">
                     <label className="check"><input type="checkbox" checked={ig.feed} disabled={running} onChange={(e) => setIg({ feed: e.target.checked })} /> Mostrar também no feed do perfil</label>
+                    <label className="check"><input type="checkbox" checked={poll.on} disabled={running} onChange={(e) => setPoll({ ...poll, on: e.target.checked })} /> Enquete na legenda (votação A ou B)</label>
+                    {poll.on && (
+                      <div className="poll-box">
+                        <p className="hint small">A legenda vira a pergunta. Não dá para mudar a enquete depois de publicar.</p>
+                        {["a", "b", "c", "d"].map((k) => (
+                          <input key={k} className="text slim" maxLength={25} disabled={running}
+                            placeholder={`Opção ${k.toUpperCase()}${k > "b" ? " (opcional)" : ""}`}
+                            value={poll[k]} onChange={(e) => setPoll({ ...poll, [k]: e.target.value })} />
+                        ))}
+                        <label className="check"><input type="checkbox" checked={poll.extended} disabled={running} onChange={(e) => setPoll({ ...poll, extended: e.target.checked })} /> Deixar aberta sem prazo (o padrão são 3 dias)</label>
+                      </div>
+                    )}
                   </div>
                 )}
 
