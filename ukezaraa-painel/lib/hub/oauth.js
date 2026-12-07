@@ -52,9 +52,25 @@ function isLoopback(u) {
     return false;
   }
 }
-export function redirectAllowed(u) {
-  return HOSTED.includes(u) || isLoopback(u);
+// Aceita qualquer retorno https do claude.ai / claude.com (o caminho pode mudar) e o loopback do Claude Code.
+function isClaude(u) {
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && ["claude.ai", "claude.com", "www.claude.ai", "www.claude.com"].includes(x.hostname);
+  } catch {
+    return false;
+  }
 }
+export function redirectAllowed(u) {
+  return HOSTED.includes(u) || isClaude(u) || isLoopback(u);
+}
+
+export const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version",
+  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
+};
 
 // Compara o redirect pedido com os registrados (loopback ignora a porta).
 export function redirectMatches(registered, asked) {
