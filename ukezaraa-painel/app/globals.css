@@ -417,3 +417,14 @@ textarea.short { min-height: 76px; }
 .lib-item figcaption span { color: var(--muted); }
 @media (max-width: 720px) { .lib-tools { grid-template-columns: 1fr; } .acc-row { grid-template-columns: 40px 1fr; } .acc-actions { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }
 .lib-side .seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+
+/* ---------- enquete na legenda ---------- */
+.poll-box { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.poll-result { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.poll-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.poll-chip { padding: 4px 10px; border-radius: 999px; background: rgba(193,53,132,.18); font-size: 13px; }
+.poll-acc { display: flex; flex-direction: column; gap: 6px; }
+.poll-bar { position: relative; display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.05); overflow: hidden; font-size: 14px; }
+.poll-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(193,53,132,.35); z-index: 0; }
+.poll-bar span, .poll-bar b { position: relative; z-index: 1; }
+.poll-bar.win i { background: rgba(255,198,46,.45); }
