@@ -1,7 +1,7 @@
 // Servidor MCP do UkeZaraa Hub (Streamable HTTP, sem sessão, respostas em JSON).
 // Adicione no Claude: Configurações > Conectores > Adicionar conector personalizado > https://SEU-SITE/api/mcp
 import { NextResponse } from "next/server";
-import { checkBearer, resourceMetadataUrl } from "@/lib/hub/oauth";
+import { checkBearer, resourceMetadataUrl, CORS } from "@/lib/hub/oauth";
 import { dbReady } from "@/lib/db";
 import { TOOLS, callTool } from "@/lib/hub/tools";
 import { PostError } from "@/lib/hub/posts";
@@ -20,6 +20,7 @@ function unauthorized() {
     status: 401,
     headers: {
       "Content-Type": "application/json",
+      ...CORS,
       "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl()}", scope="hub"`,
     },
   });
@@ -81,11 +82,11 @@ export async function POST(request) {
   }
   if (Array.isArray(body)) {
     const out = (await Promise.all(body.map(handle))).filter(Boolean);
-    return out.length ? NextResponse.json(out) : new NextResponse(null, { status: 202 });
+    return out.length ? NextResponse.json(out, { headers: CORS }) : new NextResponse(null, { status: 202, headers: CORS });
   }
   const res = await handle(body);
-  if (!res) return new NextResponse(null, { status: 202 });
-  return NextResponse.json(res);
+  if (!res) return new NextResponse(null, { status: 202, headers: CORS });
+  return NextResponse.json(res, { headers: CORS });
 }
 
 // Sem fluxo SSE do servidor: este MCP só responde a pedidos.
@@ -96,4 +97,8 @@ export async function GET(request) {
 
 export async function DELETE() {
   return new NextResponse(null, { status: 405, headers: { Allow: "POST" } });
+}
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS });
 }
