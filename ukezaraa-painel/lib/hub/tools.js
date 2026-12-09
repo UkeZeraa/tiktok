@@ -2,6 +2,7 @@
 import { listHubAccounts, accountName, parseTarget } from "@/lib/hub/accounts";
 import { listMedia, getMedia, importMedia } from "@/lib/hub/media";
 import { createPost, listPosts, getPost, updatePost, deletePost, postPolls, PostError } from "@/lib/hub/posts";
+import { commentVotes, videoMetrics, listVideos } from "@/lib/hub/insta-dados";
 
 const TZ = "America/Sao_Paulo";
 const NET = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", instagram_story: "Story do Instagram" };
@@ -215,6 +216,38 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
     async run({ id }) {
       return { enquetes: await postPolls(id) };
+    },
+  },
+  {
+    name: "hub_votos_comentarios",
+    title: "Contar votos nos comentários",
+    description: "Conta os votos 'A' ou 'B' nos comentários de um post do Instagram (um voto por @, vale o último). Informe o id do post da agenda (id) ou o id da mídia no Instagram (media_id). Sem nenhum dos dois, usa o post mais recente do perfil.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, media_id: { type: "string" }, opcoes: { type: "string", description: "Letras válidas, padrão AB." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run({ id, media_id, opcoes }) {
+      let media = media_id;
+      if (!media && id) {
+        const p = await getPost(id);
+        media = Object.values(p?.results || {}).find((r) => r?.media_id && r.state === "ok")?.media_id;
+        if (!media) throw new PostError("Esse post ainda não foi publicado no Instagram.");
+      }
+      if (!media) media = (await listVideos({ limit: 1 })).itens[0]?.id;
+      const r = await commentVotes(media, { options: (opcoes || "AB").toUpperCase().split("") });
+      return { media_id: r.media_id, totais: r.totais, total_votantes: r.votos.length, comentarios_lidos: r.comentarios_lidos };
+    },
+  },
+  {
+    name: "hub_metricas",
+    title: "Métricas dos vídeos",
+    description: "Métricas do Instagram (Insights) dos últimos posts: views, alcance, curtidas, comentários, compartilhamentos, salvamentos, interações, tempo médio assistido dos Reels e taxa de engajamento, mais seguidores do perfil.",
+    inputSchema: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run({ limite }) {
+      return videoMetrics({ limit: limite || 12 });
     },
   },
   {
