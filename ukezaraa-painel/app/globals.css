@@ -473,3 +473,8 @@ textarea.short { min-height: 76px; }
 .m-perm h2 { margin-top: 0; }
 .seg.m-seg { display: flex; flex-wrap: nowrap; }
 .seg.m-seg button { white-space: nowrap; }
+
+/* Conselho UkeZaraa (Métricas) */
+.conselho { margin-bottom: 16px; }
+.conselho-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.conselho-row .text { flex: 1 1 260px; min-width: 0; }

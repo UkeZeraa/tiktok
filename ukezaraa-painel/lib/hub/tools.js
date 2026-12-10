@@ -3,6 +3,7 @@ import { listHubAccounts, accountName, parseTarget } from "@/lib/hub/accounts";
 import { listMedia, getMedia, importMedia } from "@/lib/hub/media";
 import { createPost, listPosts, getPost, updatePost, deletePost, postPolls, PostError } from "@/lib/hub/posts";
 import { commentVotes, videoMetrics, listVideos } from "@/lib/hub/insta-dados";
+import { syncConselho } from "@/lib/hub/conselho";
 
 const TZ = "America/Sao_Paulo";
 const NET = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", instagram_story: "Story do Instagram" };
@@ -248,6 +249,22 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
     async run({ limite }) {
       return videoMetrics({ limit: limite || 12 });
+    },
+  },
+  {
+    name: "hub_enviar_conselho",
+    title: "Publicar episódios no Conselho",
+    description: "Envia os vídeos publicados no Instagram (com métricas e votos A/B dos comentários) para o site dos seguidores, o Conselho UkeZaraa. Mandar de novo atualiza, não duplica. Devolve a página de cada episódio e a votação do site (peso, líder, vencedor).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limite: { type: "integer", minimum: 1, maximum: 200, description: "Quantos posts mais recentes. Padrão: todos (até 200)." },
+        historia: { type: "string", description: "Id da história no site (ex.: fome-herdada). Padrão: SITE_STORY_ID." },
+      },
+      additionalProperties: false,
+    },
+    async run({ limite, historia }) {
+      return syncConselho({ limite: limite || 200, historia: historia || undefined });
     },
   },
   {

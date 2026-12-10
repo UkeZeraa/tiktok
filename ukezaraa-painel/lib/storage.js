@@ -75,3 +75,17 @@ export async function removeFiles(urls) {
   }
   await Promise.all(jobs);
 }
+
+// Arquivo com nome fixo no R2 (ex.: capas do Instagram copiadas para não expirarem).
+// Se já existe, só devolve o link. Sem R2 configurado, devolve null.
+export async function putFixedOnce(key, getBody, contentType) {
+  if (!r2Ready()) return null;
+  const url = `${publicBase()}/${encodeKey(key)}`;
+  const head = await r2().fetch(`${endpoint()}/${encodeKey(key)}`, { method: "HEAD" }).catch(() => null);
+  if (head?.ok) return url;
+  const body = await getBody();
+  if (!body) return null;
+  const r = await r2().fetch(`${endpoint()}/${encodeKey(key)}`, { method: "PUT", body, headers: { "Content-Type": contentType } });
+  if (!r.ok) throw new Error(`O R2 recusou o arquivo (${r.status}).`);
+  return url;
+}

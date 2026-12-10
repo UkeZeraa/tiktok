@@ -52,6 +52,46 @@ function Chart({ itens, onPick, picked }) {
   );
 }
 
+function Conselho() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [historia, setHistoria] = useState("");
+  useEffect(() => { fetch("/api/hub/conselho", { cache: "no-store" }).then((r) => r.json()).then(setSt).catch(() => setSt({ error: "Não consegui falar com o Hub." })); }, []);
+  async function enviar() {
+    setBusy(true); setRes(null);
+    const r = await fetch("/api/hub/conselho", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ historia: historia.trim() || undefined }) })
+      .then((x) => x.json()).catch(() => ({ error: "Não consegui falar com o Hub." }));
+    setRes(r); setBusy(false);
+  }
+  return (
+    <div className="panel conselho">
+      <div className="m-head">
+        <div>
+          <h2>Conselho UkeZaraa</h2>
+          <p className="hint">Publica no site dos seguidores todos os episódios do Instagram, com as métricas e os votos A/B dos comentários. Enviar de novo atualiza, não duplica. O Hub também atualiza sozinho a cada 2 horas.</p>
+        </div>
+      </div>
+      {st && st.configurado === false && (
+        <div className="notice err">Falta configurar na Vercel do Hub: <code>SITE_SYNC_URL</code> (endereço do site) e <code>SITE_SYNC_SECRET</code> (o mesmo valor do <code>HUB_SYNC_SECRET</code> do site).</div>
+      )}
+      <div className="conselho-row">
+        <input className="text" placeholder="Id da história no site (ex.: fome-herdada), opcional" value={historia} onChange={(e) => setHistoria(e.target.value)} />
+        <button className="btn" disabled={busy || st?.configurado === false} onClick={enviar}>{busy ? "Enviando… (pode levar 1 a 2 min)" : "Publicar todos os episódios"}</button>
+      </div>
+      {res?.error && <div className="notice err">{res.error}</div>}
+      {res && !res.error && (
+        <div className="notice ok">
+          {res.enviados} episódios enviados · {res.novos} novos no site · {res.votacoes_criadas} votações criadas
+          {res.erros?.length ? ` · ${res.erros.length} com erro` : ""}
+          {res.episodios?.find((e) => e.pagina) && <> · <a href={res.episodios.find((e) => e.pagina).pagina.replace(/\/episodios\/.*/, "/episodios")} target="_blank" rel="noreferrer">ver no site</a></>}
+        </div>
+      )}
+      {res?.erros?.length > 0 && <ul className="hint">{res.erros.slice(0, 10).map((e, i) => <li key={i}>{typeof e === "string" ? e : `${e.id || ""} ${e.erro || e.motivo || JSON.stringify(e)}`}</li>)}</ul>}
+    </div>
+  );
+}
+
 export default function Metricas() {
   const [limit, setLimit] = useState(20);
   const [data, setData] = useState(null);
@@ -95,6 +135,8 @@ export default function Metricas() {
           </div>
         </div>
       </header>
+
+      <Conselho />
 
       {busy && !data && <p className="hint">Lendo os insights…</p>}
 
