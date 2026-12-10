@@ -34,5 +34,6 @@ export const config = {
     "/api/youtube/:path*",
     "/api/hub/:path*",
     "/biblioteca/:path*",
+    "/metricas/:path*",
   ],
 };

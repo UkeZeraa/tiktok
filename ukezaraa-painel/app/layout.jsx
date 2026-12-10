@@ -25,6 +25,7 @@ export default function RootLayout({ children }) {
             <Link href="/agenda">Agenda</Link>
             <Link href="/stories">Stories</Link>
             <Link href="/biblioteca">Biblioteca</Link>
+            <Link href="/metricas">Métricas</Link>
             <Link href="/conexoes">Conexões</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
